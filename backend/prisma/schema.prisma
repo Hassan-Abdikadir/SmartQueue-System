@@ -1,0 +1,412 @@
+// SmartQueue System — Prisma Schema for Supabase (PostgreSQL)
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL") // Supabase Transaction Pooler (port 6543, ?pgbouncer=true)
+  directUrl = env("DIRECT_URL")   // Supabase Direct/Session Connection (port 5432) for migrations
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum UserRole {
+  SUPER_ADMIN
+  ORG_ADMIN
+  STAFF
+  RECEPTIONIST
+  CUSTOMER
+}
+
+enum SubscriptionTier {
+  FREE
+  STARTER
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+enum TicketStatus {
+  WAITING
+  CALLED
+  SERVING
+  COMPLETED
+  CANCELLED
+  SKIPPED
+  NO_SHOW
+  TRANSFERRED
+}
+
+enum TicketPriority {
+  NORMAL
+  APPOINTMENT
+  ELDERLY
+  VIP
+  URGENT
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  SMS
+  WHATSAPP
+}
+
+enum CounterStatus {
+  ONLINE
+  PAUSED
+  OFFLINE
+}
+
+// ============================================================================
+// SAAS SUBSCRIPTIONS & MULTI-TENANT ORGANIZATIONS
+// ============================================================================
+
+model Subscription {
+  id           String           @id @default(uuid()) @db.Uuid
+  name         String
+  tier         SubscriptionTier @unique
+  monthlyPrice Decimal          @default(0) @db.Decimal(10, 2)
+  yearlyPrice  Decimal          @default(0) @db.Decimal(10, 2)
+  maxBranches  Int              @default(1)
+  maxStaff     Int              @default(5)
+  maxServices  Int              @default(10)
+  features     Json             @default("[]")
+  createdAt    DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime         @updatedAt @db.Timestamptz(6)
+
+  organizations Organization[]
+
+  @@map("subscriptions")
+}
+
+model Organization {
+  id             String       @id @default(uuid()) @db.Uuid
+  name           String
+  slug           String       @unique
+  industry       String       // e.g. Healthcare, Banking, Education, Government, Telecom
+  email          String?
+  phone          String?
+  address        String?
+  logoUrl        String?
+  primaryColor   String       @default("#5900E8")
+  isActive       Boolean      @default(true)
+  subscriptionId String       @db.Uuid
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
+
+  subscription Subscription  @relation(fields: [subscriptionId], references: [id])
+  branches     Branch[]
+  users        User[]
+  auditLogs    AuditLog[]
+
+  @@index([subscriptionId])
+  @@index([isActive])
+  @@map("organizations")
+}
+
+model Branch {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  code           String
+  address        String?
+  phone          String?
+  timezone       String   @default("Africa/Mogadishu")
+  openTime       String   @default("08:00")
+  closeTime      String   @default("17:00")
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  organization  Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  departments   Department[]
+  employees     Employee[]
+  counters      QueueCounter[]
+  queueSessions QueueSession[]
+  appointments  Appointment[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, isActive])
+  @@map("branches")
+}
+
+model Department {
+  id          String   @id @default(uuid()) @db.Uuid
+  branchId    String   @db.Uuid
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  branch    Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  services  Service[]
+  employees Employee[]
+
+  @@index([branchId])
+  @@map("departments")
+}
+
+model Service {
+  id                  String   @id @default(uuid()) @db.Uuid
+  departmentId        String   @db.Uuid
+  name                String
+  description         String?
+  prefix              String   @default("A") // e.g., A, B, C -> A-025
+  avgServiceMinutes   Int      @default(10)
+  maxDailyTickets     Int      @default(500)
+  allowAppointments   Boolean  @default(true)
+  allowWalkIns        Boolean  @default(true)
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(6)
+
+  department    Department     @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  queueSessions QueueSession[]
+  tickets       QueueTicket[]
+  appointments  Appointment[]
+
+  @@unique([departmentId, prefix])
+  @@index([departmentId, isActive])
+  @@map("services")
+}
+
+// ============================================================================
+// USERS, EMPLOYEES & CUSTOMERS
+// ============================================================================
+
+model User {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String?   @db.Uuid
+  email          String    @unique
+  passwordHash   String
+  fullName       String
+  phone          String?
+  role           UserRole  @default(CUSTOMER)
+  isActive       Boolean   @default(true)
+  lastLoginAt    DateTime? @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(6)
+
+  organization  Organization?  @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  employee      Employee?
+  customer      Customer?
+  notifications Notification[]
+  auditLogs     AuditLog[]
+
+  @@index([organizationId, role])
+  @@map("users")
+}
+
+model Employee {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @unique @db.Uuid
+  branchId     String   @db.Uuid
+  departmentId String?  @db.Uuid
+  jobTitle     String?
+  isAvailable  Boolean  @default(true)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(6)
+
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch     Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  department Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  counters   QueueCounter[]
+  tickets    QueueTicket[]  @relation("ServedByEmployee")
+
+  @@index([branchId])
+  @@index([departmentId])
+  @@map("employees")
+}
+
+model Customer {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @unique @db.Uuid // Nullable to support quick walk-in customers
+  fullName  String
+  phone     String?
+  email     String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  tickets      QueueTicket[]
+  appointments Appointment[]
+  feedbacks    Feedback[]
+
+  @@index([phone])
+  @@index([email])
+  @@map("customers")
+}
+
+// ============================================================================
+// QUEUE ENGINE: COUNTERS, SESSIONS, TICKETS & APPOINTMENTS
+// ============================================================================
+
+model QueueCounter {
+  id                String        @id @default(uuid()) @db.Uuid
+  branchId          String        @db.Uuid
+  name              String        // e.g., "Counter 01"
+  number            Int
+  status            CounterStatus @default(OFFLINE)
+  currentEmployeeId String?       @db.Uuid
+  createdAt         DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @db.Timestamptz(6)
+
+  branch          Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  currentEmployee Employee?     @relation(fields: [currentEmployeeId], references: [id], onDelete: SetNull)
+  tickets         QueueTicket[]
+
+  @@unique([branchId, number])
+  @@index([branchId, status])
+  @@map("queue_counters")
+}
+
+model QueueSession {
+  id            String   @id @default(uuid()) @db.Uuid
+  branchId      String   @db.Uuid
+  serviceId     String   @db.Uuid
+  sessionDate   DateTime @db.Date
+  lastTicketSeq Int      @default(0) // Atomically incremented inside DB transaction
+  isOpen        Boolean  @default(true)
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(6)
+
+  branch  Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  service Service       @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  tickets QueueTicket[]
+
+  @@unique([branchId, serviceId, sessionDate])
+  @@index([branchId, sessionDate])
+  @@map("queue_sessions")
+}
+
+model QueueTicket {
+  id               String         @id @default(uuid()) @db.Uuid
+  queueSessionId   String         @db.Uuid
+  serviceId        String         @db.Uuid
+  customerId       String?        @db.Uuid
+  counterId        String?        @db.Uuid
+  servedById       String?        @db.Uuid
+  appointmentId    String?        @unique @db.Uuid
+  ticketNumber     String         // e.g., "A-025"
+  sequenceNum      Int
+  customerName     String?        // Quick display name for walk-ins
+  customerPhone    String?
+  status           TicketStatus   @default(WAITING)
+  priority         TicketPriority @default(NORMAL)
+  priorityWeight   Int            @default(0) // Higher weight served first
+  notes            String?
+  calledAt         DateTime?      @db.Timestamptz(6)
+  servingStartedAt DateTime?      @db.Timestamptz(6)
+  completedAt      DateTime?      @db.Timestamptz(6)
+  createdAt        DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime       @updatedAt @db.Timestamptz(6)
+
+  queueSession QueueSession  @relation(fields: [queueSessionId], references: [id], onDelete: Cascade)
+  service      Service       @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  customer     Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  counter      QueueCounter? @relation(fields: [counterId], references: [id], onDelete: SetNull)
+  servedBy     Employee?     @relation("ServedByEmployee", fields: [servedById], references: [id], onDelete: SetNull)
+  appointment  Appointment?  @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  feedback     Feedback?
+
+  @@unique([queueSessionId, ticketNumber])
+  @@index([queueSessionId, status, priorityWeight, createdAt])
+  @@index([serviceId, status])
+  @@index([customerId])
+  @@index([counterId])
+  @@map("queue_tickets")
+}
+
+model Appointment {
+  id              String            @id @default(uuid()) @db.Uuid
+  branchId        String            @db.Uuid
+  serviceId       String            @db.Uuid
+  customerId      String            @db.Uuid
+  bookingCode     String            @unique // e.g., "APT-8492"
+  appointmentDate DateTime          @db.Date
+  startTime       String            // e.g., "10:30"
+  endTime         String            // e.g., "10:45"
+  status          AppointmentStatus @default(CONFIRMED)
+  notes           String?
+  checkedInAt     DateTime?         @db.Timestamptz(6)
+  createdAt       DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime          @updatedAt @db.Timestamptz(6)
+
+  branch   Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  service  Service      @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  customer Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  ticket   QueueTicket?
+
+  @@index([branchId, appointmentDate, status])
+  @@index([customerId, appointmentDate])
+  @@map("appointments")
+}
+
+// ============================================================================
+// NOTIFICATIONS, FEEDBACK & AUDIT LOGS
+// ============================================================================
+
+model Notification {
+  id        String              @id @default(uuid()) @db.Uuid
+  userId    String              @db.Uuid
+  title     String
+  message   String
+  channel   NotificationChannel @default(IN_APP)
+  isRead    Boolean             @default(false)
+  metadata  Json?
+  createdAt DateTime            @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
+}
+
+model Feedback {
+  id         String   @id @default(uuid()) @db.Uuid
+  ticketId   String   @unique @db.Uuid
+  customerId String?  @db.Uuid
+  rating     Int      // 1 to 5
+  comment    String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  ticket   QueueTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  customer Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([customerId])
+  @@map("feedback")
+}
+
+model AuditLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String?  @db.Uuid
+  userId         String?  @db.Uuid
+  action         String   // e.g., "TICKET_CALLED", "SERVICE_CREATED"
+  entityType     String   // e.g., "QueueTicket", "Branch"
+  entityId       String?
+  details        Json?
+  ipAddress      String?
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([userId, createdAt])
+  @@map("audit_logs")
+}

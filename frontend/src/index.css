@@ -1,0 +1,120 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --brand-purple: #5900E8;
+  --brand-violet: #9200F5;
+  --brand-orange: #FF6500;
+  --brand-amber: #FFB000;
+  --v30-bg: #070512;
+  --v30-surface: #0E0A21;
+  --v30-elevated: #161030;
+}
+
+@layer base {
+  body {
+    background-color: var(--v30-bg);
+    color: #F8F7FF;
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    overflow-x: hidden;
+  }
+
+  /* Custom sleek V30 scrollbar */
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #090617;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, #5900E8, #FF6500);
+    border-radius: 999px;
+  }
+}
+
+@layer components {
+  /* V30 Architectural Dot-Matrix Telemetry Background */
+  .v30-grid-bg {
+    background-image:
+      radial-gradient(rgba(146, 0, 245, 0.16) 1px, transparent 1px),
+      radial-gradient(ellipse 80% 50% at 15% 0%, rgba(89, 0, 232, 0.24), transparent 65%),
+      radial-gradient(ellipse 65% 45% at 88% 12%, rgba(255, 101, 0, 0.16), transparent 60%);
+    background-size: 28px 28px, 100% 100%, 100% 100%;
+  }
+
+  /* V30 Frosted Neo-Glass Card */
+  .v30-glass {
+    background: linear-gradient(160deg, rgba(22, 16, 48, 0.78) 0%, rgba(11, 8, 26, 0.88) 100%);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border: 1px solid rgba(146, 0, 245, 0.18);
+    box-shadow:
+      0 20px 50px -20px rgba(0, 0, 0, 0.7),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.07);
+  }
+
+  /* V30 + Ember Radiant Highlight Card */
+  .v30-ember-card {
+    position: relative;
+    background: linear-gradient(155deg, rgba(28, 17, 60, 0.92) 0%, rgba(14, 9, 32, 0.96) 65%, rgba(42, 18, 16, 0.85) 100%);
+    backdrop-filter: blur(24px);
+    border: 1px solid rgba(255, 101, 0, 0.32);
+    box-shadow:
+      0 24px 60px -18px rgba(89, 0, 232, 0.35),
+      0 12px 36px -12px rgba(255, 101, 0, 0.28),
+      inset 0 1px 0 0 rgba(255, 176, 0, 0.22);
+  }
+
+  /* Molten Ember Gradient Text */
+  .ember-text {
+    background: linear-gradient(95deg, #9200F5 0%, #FF6500 55%, #FFB000 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  /* Official Brand Gradient Surface */
+  .ember-gradient {
+    background: linear-gradient(100deg, #5900E8 0%, #9200F5 38%, #FF6500 78%, #FFB000 100%);
+  }
+
+  .royal-gradient {
+    background: linear-gradient(135deg, #5900E8 0%, #9200F5 100%);
+  }
+
+  .warm-ember-gradient {
+    background: linear-gradient(135deg, #FF6500 0%, #FFB000 100%);
+  }
+
+  /* Tactile Ember CTA Button */
+  .ember-btn {
+    background: linear-gradient(100deg, #5900E8 0%, #9200F5 35%, #FF6500 80%, #FFB000 100%);
+    background-size: 160% 100%;
+    transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow:
+      0 10px 28px -8px rgba(255, 101, 0, 0.45),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.28);
+  }
+  .ember-btn:hover {
+    background-position: 100% 0;
+    transform: translateY(-1px);
+    box-shadow:
+      0 16px 36px -8px rgba(255, 101, 0, 0.6),
+      0 6px 20px -6px rgba(146, 0, 245, 0.45),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.35);
+  }
+  .ember-btn:active {
+    transform: translateY(0px);
+  }
+
+  /* V30 Input Field */
+  .v30-input {
+    @apply w-full rounded-xl bg-[#0B081B]/90 border border-white/10 px-4 py-3 text-sm text-white placeholder:text-slate-500 transition-all duration-200 focus:outline-none focus:border-[#9200F5] focus:ring-2 focus:ring-[#9200F5]/25;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
