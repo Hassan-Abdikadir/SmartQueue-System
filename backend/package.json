@@ -11,6 +11,8 @@
     "prisma:push": "prisma db push",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts",
+    "db:verify": "tsx prisma/verify-db.ts",
+    "db:setup": "prisma generate && prisma db push && tsx prisma/seed.ts && tsx prisma/verify-db.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
